@@ -72,10 +72,10 @@ tagTypes: [
   "SalesBillingOverview",
   "PurchaseOrder",
   "GRN",
-  "ReportMasters",
+ "ReportMasters",
+   "ReturnPolicy",
 
-
-  
+ 
   "PurchaseRequest",
   "PurchaseRequests",
   "RFQ",

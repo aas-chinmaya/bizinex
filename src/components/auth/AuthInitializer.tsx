@@ -140,11 +140,18 @@ export default function AuthInitializer({
           dispatch(loadRolePermissions(currentRole.id)).unwrap(),
           dispatch(loadAccessRoutes(currentRole.id)).unwrap(),
         ]);
-      } catch (error) {
-        console.error("APPLICATION INITIALIZATION ERROR:", error);
-      } finally {
-        setInitialized(true);
-      }
+     } catch (error) {
+  console.error("APPLICATION INITIALIZATION ERROR:", error);
+
+  if (error instanceof Error) {
+    console.error("ERROR MESSAGE:", error.message);
+    console.error("ERROR STACK:", error.stack);
+  }
+
+  console.error("AUTH REDUX STATE:", error);
+} finally {
+  setInitialized(true);
+}
     };
 
     initializeApp();

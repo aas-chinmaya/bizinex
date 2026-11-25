@@ -1,3 +1,4 @@
+
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
@@ -9,11 +10,12 @@ import PwaProvider from "@/providers/PwaProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'});
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Biznex";
 
-
-// import ThemeProvider from "@/providers/ThemeProvider";
-
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-sans",
+});
 
 const saira = Saira({
   subsets: ["latin"],
@@ -22,63 +24,59 @@ const saira = Saira({
 
 
 export const metadata: Metadata = {
-  title: "Biznex ERP",
+  title: `${APP_NAME} ERP`,
   description:
     "Business management software for retail, grocery, pharmacy and more.",
-  applicationName: "Biznex ERP",
+
+  applicationName: `${APP_NAME} ERP`,
+
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+    },
+  },
+
+  ...(process.env.NODE_ENV === "production" && {
+    manifest: "/manifest.webmanifest",
+  }),
+
   icons: {
     apple: "/icons/apple-touch-icon.png",
   },
+
   appleWebApp: {
     capable: true,
-    title: "Biznex",
+    title: APP_NAME,
     statusBarStyle: "default",
   },
 };
 
+
 export const viewport: Viewport = {
   themeColor: "#3A86FF",
 };
-
 
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-
   return (
     <html lang="en" className={cn("font-sans", geist.variable)}>
-
-      <body
-        className={`${saira.variable} antialiased`}
-      >
-
-        {/* Redux */}
-        
+      <body className={`${saira.variable} antialiased`}>
         <ReduxProvider>
-
-          {/* Theme */}
-          
           <TooltipProvider>
-         
-
             <ToastProvider>
-
               <PwaProvider>
-
                 {children}
-
               </PwaProvider>
-
             </ToastProvider>
-
           </TooltipProvider>
-        
         </ReduxProvider>
-       
       </body>
-
     </html>
   );
 }

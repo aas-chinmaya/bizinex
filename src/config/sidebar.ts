@@ -382,6 +382,11 @@ export const sidebarItems: SidebarItem[] = [
         href: "/sales/credit-notes",
         icon: FileMinus,
       },
+      {
+        title: "Return policies",
+        href: "/sales/return-policies",
+        icon: FileMinus,
+      },
     ],
   },
 
