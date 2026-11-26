@@ -4,25 +4,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/components/ui/utils";
-import type { RulePatch, WorkRule } from "../types";
+import { CatalogThumbnail } from "./catalog-thumbnail";
+import type { RuleKind, RulePatch, WorkRule } from "../types";
 
 interface Props {
+  kind: RuleKind;
   rule: WorkRule;
   error?: string;
   onPatch: (itemId: string, patch: RulePatch) => void;
   onToggleRemove: (itemId: string) => void;
 }
 
-export function RuleRow({ rule, error, onPatch, onToggleRemove }: Props) {
+export function RuleRow({ kind, rule, error, onPatch, onToggleRemove }: Props) {
   const daysId = useId();
   const { base, removed, isReturnable, days } = rule;
 
   return (
     <li className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 px-2 py-2 sm:grid-cols-[minmax(0,1fr)_8rem_8rem_auto]", removed && "bg-red-50/50")}>
-      <div className="min-w-0 self-center">
-        <p className={cn("break-words text-sm font-medium text-slate-900", removed && "line-through")}>{base.name}</p>
-        {base.sku && <p className="break-words text-xs text-slate-500">{base.sku}</p>}
-        {removed && <p className="text-xs text-red-700">Removed when saved</p>}
+      <div className="flex min-w-0 items-center gap-2 self-center">
+        <CatalogThumbnail kind={kind} image={base.image} />
+        <div className="min-w-0">
+          <p className={cn("break-words text-sm font-medium text-text", removed && "line-through")}>{base.name}</p>
+          {base.sku && <p className="break-words text-xs text-muted">{base.sku}</p>}
+          {removed && <p className="text-xs text-red-700">Removed when saved</p>}
+        </div>
       </div>
       <div className="col-start-1 row-start-2 flex min-h-8 items-center gap-2 sm:col-start-auto sm:row-start-auto">
         <Switch
@@ -31,7 +36,7 @@ export function RuleRow({ rule, error, onPatch, onToggleRemove }: Props) {
           disabled={removed}
           onCheckedChange={(value) => onPatch(base.itemId, { isReturnable: value })}
         />
-        <span className="text-xs text-slate-600">{isReturnable ? "Allowed" : "Declined"}</span>
+        <span className="text-xs text-muted">{isReturnable ? "Allowed" : "Declined"}</span>
       </div>
       <div className="col-start-2 row-start-2 sm:col-start-auto sm:row-start-auto">
         {isReturnable && (
@@ -50,7 +55,7 @@ export function RuleRow({ rule, error, onPatch, onToggleRemove }: Props) {
                 aria-describedby={error ? daysId + "-error" : undefined}
                 onChange={(event) => onPatch(base.itemId, { days: event.target.value })}
               />
-              <span className="text-xs text-slate-500">days</span>
+              <span className="text-xs text-muted">days</span>
             </div>
             {error && <p id={daysId + "-error"} className="mt-1 text-xs text-red-700">{error}</p>}
           </>

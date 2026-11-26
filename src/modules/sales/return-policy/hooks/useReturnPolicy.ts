@@ -19,13 +19,12 @@ export function useReturnPolicy() {
   const [updateMutation] = useUpdateReturnPolicyMutation();
   const [deleteMutation] = useDeleteReturnPolicyMutation();
   const [saving, setSaving] = useState(false);
-  const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   const lock = useRef(false);
 
-  const policy = data?.policy ?? null;
-  const ready = data !== undefined;
-  const refreshRequired = awaitingRefresh || policy === null;
-  const canWrite = ready && !(refreshRequired && (error || isFetching));
+  // RTK Query can retain a previous result after a failed refresh.
+  const currentData = error ? undefined : data;
+  const policy = currentData?.policy ?? null;
+  const canWrite = currentData !== undefined && !isFetching;
 
   const write = useCallback(async (task: () => Promise<unknown>) => {
     if (lock.current || !canWrite) return false;
@@ -36,8 +35,7 @@ export function useReturnPolicy() {
       if (response && typeof response === "object" && "success" in response && response.success === false) {
         return false;
       }
-      const result = await refetch();
-      setAwaitingRefresh(Boolean(result.error));
+      await refetch().unwrap();
       return true;
     } catch {
       return false;
@@ -57,8 +55,8 @@ export function useReturnPolicy() {
 
   return {
     policy,
-    categoryRules: data?.categoryRules ?? NO_RULES,
-    productRules: data?.productRules ?? NO_RULES,
+    categoryRules: currentData?.categoryRules ?? NO_RULES,
+    productRules: currentData?.productRules ?? NO_RULES,
     canWrite,
     saving,
     create,

@@ -4,6 +4,7 @@ export interface PickedItem {
   itemId: string;
   name: string;
   sku: string;
+  image?: string | null;
 }
 
 export interface ReturnRule extends PickedItem {

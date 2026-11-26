@@ -1,170 +1,119 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CatalogPickerRow } from "./catalog-picker-row";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/components/ui/utils";
-import { useCategories } from "@/modules/items/hooks/useCategories";
-import { useProducts } from "@/modules/items/hooks/useProducts";
+
+import { useCatalogPage } from "../hooks/useCatalogPage";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type { PickedItem, RuleKind } from "../types";
 
-interface PickerProps {
+interface Props {
+  kind: RuleKind;
   selected: Map<string, PickedItem>;
   disabledIds: string[];
   onToggle: (item: PickedItem) => void;
 }
 
-interface ListProps extends PickerProps {
-  items: PickedItem[];
-  loading: boolean;
-  page: number;
-  totalPages: number;
-  onPageChange: (page: number) => void;
-  onSearch: (value: string) => void;
-  placeholder: string;
-}
-
-function PickerList({
-  items,
-  loading,
-  page,
-  totalPages,
-  onPageChange,
-  onSearch,
-  placeholder,
-  selected,
-  disabledIds,
-  onToggle,
-}: ListProps) {
+export function ItemPicker({ kind, selected, disabledIds, onToggle }: Props) {
   const [input, setInput] = useState("");
-  const debounced = useDebouncedValue(input.trim(), 300);
-
-  useEffect(() => {
-    onSearch(debounced);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const query = input.trim();
+  const search = useDebouncedValue(query);
+  const { data, pageInfo, loading, unavailable } = useCatalogPage(kind, page, limit, search, query === search);
+  const categories = kind === "category";
+  const placeholder = categories ? "Search categories" : "Search item name or code";
+  const disabled = new Set(disabledIds);
+  const currentPage = data?.page ?? page;
+  const totalPages = Math.max(1, pageInfo?.totalPages ?? 1);
 
   return (
-    <div className="space-y-2">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <Input
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
-          aria-label={placeholder}
-          placeholder={placeholder}
-          className="h-9 bg-white pl-9"
-        />
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
+          <Input
+            value={input}
+            onChange={(event) => {
+              setInput(event.target.value);
+              setPage(1);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.preventDefault();
+            }}
+            aria-label={placeholder}
+            placeholder={placeholder}
+            className="h-9 bg-background pl-8 text-sm"
+          />
+        </div>
+        <label className="flex shrink-0 items-center justify-between gap-2 text-xs text-muted">
+          <span>Per page</span>
+          <select
+            value={limit}
+            onChange={(event) => {
+              setLimit(Number(event.target.value));
+              setPage(1);
+            }}
+            className="h-9 rounded-lg border border-gray-300 bg-surface px-2 text-sm text-text focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
+          >
+            <option value={10}>10</option>
+            <option value={20}>20</option>
+          </select>
+        </label>
       </div>
 
-      <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-        {loading && items.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+      <div aria-busy={loading} className="max-h-[46dvh] overflow-y-auto rounded-md border border-gray-200">
+        {loading ? (
+          <div role="status" className="flex items-center justify-center gap-2 px-3 py-5 text-sm text-muted">
+            <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Loading…
           </div>
-        ) : items.length === 0 ? (
-          <div role="status" className="px-3 py-6 text-center text-sm text-slate-600">No matching items</div>
+        ) : !data?.items.length ? (
+          <p role="status" className="px-3 py-5 text-center text-sm text-muted">
+            {unavailable ? "Catalog unavailable." : "No matching items."}
+          </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {items.map((item) => {
-              const added = disabledIds.includes(item.itemId);
-              return (
-                <li key={item.itemId}>
-                  <label
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-1.5 text-sm",
-                      added ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-50"
-                    )}
-                  >
-                    <Checkbox
-                      checked={added || selected.has(item.itemId)}
-                      disabled={added}
-                      onCheckedChange={() => onToggle(item)}
-                    />
-                    <span className="flex-1">
-                      <span className="font-medium text-slate-900">{item.name}</span>
-                      {item.sku && <span className="ml-2 text-xs text-slate-500">{item.sku}</span>}
-                    </span>
-                    {added && <span className="text-xs text-slate-500">Already added</span>}
-                  </label>
-                </li>
-              );
-            })}
+          <ul className="divide-y divide-gray-100">
+            {data.items.map((item) => (
+              <CatalogPickerRow
+                key={item.itemId}
+                kind={kind}
+                item={item}
+                added={disabled.has(item.itemId)}
+                checked={selected.has(item.itemId)}
+                onToggle={onToggle}
+              />
+            ))}
           </ul>
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span>
-            Page {page} of {totalPages}
-          </span>
-          <div className="flex gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => onPageChange(page - 1)}>
-              Prev
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={page >= totalPages || loading} onClick={() => onPageChange(page + 1)}>
-              Next
-            </Button>
-          </div>
+      {pageInfo && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <p role="status" className="tabular-nums">
+            {pageInfo.total} {pageInfo.total === 1 ? "record" : "records"}
+          </p>
+          {totalPages > 1 && (
+            <nav aria-label={categories ? "Category catalog pagination" : "Product catalog pagination"} className="ml-auto flex items-center gap-1">
+              <Button
+                type="button" size="sm" variant="outline" className="size-8 px-0"
+                aria-label="Previous page" disabled={loading || currentPage <= 1} onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+              </Button>
+              <span className="px-1 tabular-nums">Page {currentPage} of {totalPages}</span>
+              <Button
+                type="button" size="sm" variant="outline" className="size-8 px-0"
+                aria-label="Next page" disabled={loading || currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}
+              >
+                <ChevronRight aria-hidden="true" className="size-4" />
+              </Button>
+            </nav>
+          )}
         </div>
       )}
     </div>
   );
 }
-
-function CategoryPicker(props: PickerProps) {
-  const { categories, loading, page, totalPages, setPage, setSearch } = useCategories();
-  const items: PickedItem[] = (categories ?? []).map((c: any) => ({
-    itemId: String(c?.id ?? c?._id ?? c?.categoryId ?? ""),
-    name: String(c?.name ?? c?.categoryName ?? c?.category_name ?? c?.title ?? c?.id ?? ""),
-    sku: "",
-  }));
-  return (
-    <PickerList
-      {...props}
-      items={items}
-      loading={loading}
-      page={page}
-      totalPages={totalPages}
-      onPageChange={setPage}
-      onSearch={setSearch}
-      placeholder="Search categories…"
-    />
-  );
-}
-
-function ProductPicker(props: PickerProps) {
-  const { products, loading, page, totalPages, setPage, setSearch } = useProducts();
-  const items: PickedItem[] = (products ?? []).map((p: any) => ({
-    itemId: String(p?.id ?? ""),
-    name: String(p?.name ?? p?.productName ?? p?.itemName ?? p?.title ?? p?.id ?? ""),
-    sku: String(p?.sku ?? ""),
-  }));
-  return (
-    <PickerList
-      {...props}
-      items={items}
-      loading={loading}
-      page={page}
-      totalPages={totalPages}
-      onPageChange={setPage}
-      onSearch={setSearch}
-      placeholder="Search product name or SKU…"
-    />
-  );
-}
-
-/** Category or product checklist (only the matching list hook runs). */
-export function ItemPicker({ kind, ...props }: PickerProps & { kind: RuleKind }) {
-  return kind === "category" ? <CategoryPicker {...props} /> : <ProductPicker {...props} />;
-}
-
-
-

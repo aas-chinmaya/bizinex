@@ -1,5 +1,3 @@
-import type { RuleKind } from "./rules";
-
 export interface ReturnPolicy {
   id: string;
   policyName: string;
@@ -19,5 +17,3 @@ export interface PolicyValues {
   isReturnAllowed: boolean;
   days: string;
 }
-
-export type PolicySection = "defaults" | RuleKind;

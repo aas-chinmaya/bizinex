@@ -7,7 +7,6 @@ import type {
 import { mapReturnPolicyResponse } from "../utils/return-policy.mapper";
 
 const ENDPOINT = "/return-policy";
-const TAG = "ReturnPolicy" as const;
 
 function isMissingPolicy(status: number | undefined, payload: unknown): boolean {
   if (status === 404) return true;
@@ -37,23 +36,19 @@ export const returnPolicyApi = baseApi.injectEndpoints({
         }
         return { data: mapReturnPolicyResponse(payload) };
       },
-      providesTags: () => [TAG],
     }),
 
     createReturnPolicy: builder.mutation<unknown, CreateReturnPolicyBody>({
       query: (body) => ({ url: `${ENDPOINT}/create`, method: "POST", data: body }),
-      invalidatesTags: [TAG],
     }),
 
     updateReturnPolicy: builder.mutation<unknown, UpdateReturnPolicyBody>({
-      query: (body) => ({ url: `${ENDPOINT}/update`, method: "PUT", data: body }),
-      invalidatesTags: [TAG],
+      query: (body) => ({ url: `${ENDPOINT}/update`, method: "PATCH", data: body }),
     }),
 
     /** No body: the backend deletes the current policy. */
     deleteReturnPolicy: builder.mutation<unknown, void>({
       query: () => ({ url: `${ENDPOINT}/delete`, method: "DELETE" }),
-      invalidatesTags: [TAG],
     }),
   }),
 });

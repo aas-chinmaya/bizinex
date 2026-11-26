@@ -27,7 +27,7 @@ export interface CreateReturnPolicyBody extends ReturnPolicyFields {
   productRules: RulePayload[];
 }
 
-export interface UpdateReturnPolicyBody extends ReturnPolicyFields {
+export interface UpdateReturnPolicyBody extends Partial<ReturnPolicyFields> {
   id: string;
   categoryRules?: RulePayload[];
   productRules?: RulePayload[];

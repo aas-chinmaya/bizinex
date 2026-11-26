@@ -11,15 +11,15 @@ interface Props {
 
 export function RuleConditions({ isReturnable, days, error, onEligibilityChange, onDaysChange }: Props) {
   return (
-    <fieldset className="min-w-0 space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-      <legend className="px-1 text-sm font-semibold text-slate-900">Rule settings</legend>
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="new-rule-eligible" className="text-sm font-medium text-slate-900">Allow returns</label>
+    <fieldset className="grid min-w-0 gap-2 rounded-md border bg-background px-3 py-2 sm:grid-cols-2 sm:items-start lg:grid-cols-1">
+      <legend className="px-1 text-xs font-semibold text-text">Rule settings</legend>
+      <div className="flex min-h-8 items-center gap-2">
+        <label htmlFor="new-rule-eligible" className="text-xs font-medium text-text">Allow returns</label>
         <Switch id="new-rule-eligible" checked={isReturnable} onCheckedChange={onEligibilityChange} />
       </div>
       {isReturnable && (
-        <div className="space-y-2">
-          <label htmlFor="new-rule-days" className="block text-sm font-medium text-slate-900">Return window (days)</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="new-rule-days" className="block text-xs font-medium text-text">Return window (days)</label>
           <Input
             id="new-rule-days"
             type="number"
@@ -28,10 +28,10 @@ export function RuleConditions({ isReturnable, days, error, onEligibilityChange,
             value={days}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "new-rule-error" : undefined}
-            className="bg-white"
+            className="h-8 w-20 bg-background"
             onChange={(event) => onDaysChange(event.target.value)}
           />
-          {error && <p id="new-rule-error" className="text-sm text-red-700">{error}</p>}
+          {error && <p id="new-rule-error" className="w-full text-xs text-red-600">{error}</p>}
         </div>
       )}
     </fieldset>

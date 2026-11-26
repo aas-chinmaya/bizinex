@@ -35,7 +35,7 @@ const nextDays = (w: WorkRule): number | null =>
   w.isReturnable ? parseDays(w.days) ?? null : null;
 
 const isChanged = (w: WorkRule) =>
-  w.isReturnable !== w.base.isReturnable || nextDays(w) !== w.base.returnPeriodDays;
+  w.isReturnable !== w.base.isReturnable || (w.isReturnable && w.days !== daysText(w.base.returnPeriodDays));
 
 const defaultValues = (): PolicyValues => ({
   policyName: DEFAULT_POLICY.policyName,
@@ -56,7 +56,7 @@ interface Args {
  * All edits (policy fields, rule edits, added and removed rules) are staged here and
  * saved together:
  *  - no policy yet -> POST /create with the complete policy
- *  - policy exists -> PUT /update with required policy fields and changed rules
+ *  - policy exists -> PATCH /update with changed policy fields and rule lists
  */
 export function useReturnPolicyForm({ policy, categoryRules, productRules, create, update }: Args) {
   const [editingPolicy, setEditingPolicy] = useState<ReturnPolicy | null>(null);
@@ -71,7 +71,6 @@ export function useReturnPolicyForm({ policy, categoryRules, productRules, creat
 
   /** What the panels show: the working copy in form mode, the saved rules otherwise. */
   const rowsFor = (kind: RuleKind): WorkRule[] => (isForm ? work[kind] : toWork(server[kind]));
-  const countFor = (kind: RuleKind) => rowsFor(kind).filter((w) => !w.removed).length;
 
   /* ------------------------------- mode changes ------------------------------ */
 
@@ -150,7 +149,7 @@ export function useReturnPolicyForm({ policy, categoryRules, productRules, creat
     }
     KINDS.forEach((kind) =>
       work[kind].forEach((w) => {
-        if (!w.removed && w.isReturnable && parseDays(w.days) === undefined) {
+        if (!w.removed && (w.isNew || isChanged(w)) && w.isReturnable && parseDays(w.days) === undefined) {
           e[`${kind}:${w.base.itemId}`] = "Whole days, 0 or more";
         }
       })
@@ -167,32 +166,29 @@ export function useReturnPolicyForm({ policy, categoryRules, productRules, creat
       defaultReturnPeriodDays: values.isReturnAllowed ? parseDays(values.days) ?? 0 : 0,
     };
 
-    /**
-     * Partial by default: only new and edited rules. If a saved rule was removed, the
-     * remaining list for that kind is sent instead (there is no delete-one-rule endpoint).
-     */
+    // PATCH replaces a supplied rule list and preserves an omitted list.
     const rulesToSend = (kind: RuleKind) => {
       const all = work[kind];
-      const live = all.filter((w) => !w.removed);
-      const hasRemoval = all.some((w) => w.removed && !w.isNew);
-      const picked = hasRemoval ? live : live.filter((w) => w.isNew || isChanged(w));
+      const include = all.some((rule) => rule.removed || rule.isNew || isChanged(rule));
+      const picked = include ? all.filter((rule) => !rule.removed) : [];
       const send: ReturnRule[] = picked.map((w) => ({
         ...w.base,
         isReturnable: w.isReturnable,
-        returnPeriodDays: nextDays(w),
+        returnPeriodDays: w.isNew || isChanged(w) ? nextDays(w) : w.base.returnPeriodDays,
       }));
-      return { send, include: hasRemoval || send.length > 0 };
+      return { send, include };
     };
 
     const cat = rulesToSend("category");
     const prod = rulesToSend("product");
 
-    const patch: Partial<Omit<UpdateReturnPolicyBody, "id">> = {};
+    const patch: Omit<UpdateReturnPolicyBody, "id"> = {};
     if (editingPolicy) {
       if (fields.policyName !== editingPolicy.policyName) patch.policyName = fields.policyName;
       if (values.isReturnAllowed !== editingPolicy.isReturnAllowed) patch.isReturnAllowed = values.isReturnAllowed;
-      if (fields.defaultReturnPeriodDays !== (editingPolicy.isReturnAllowed ? editingPolicy.defaultReturnPeriodDays ?? 0 : 0)) {
-        patch.defaultReturnPeriodDays = fields.defaultReturnPeriodDays;
+      const period = parseDays(values.days);
+      if (period !== undefined && period !== editingPolicy.defaultReturnPeriodDays) {
+        patch.defaultReturnPeriodDays = period;
       }
     }
     if (cat.include) patch.categoryRules = cat.send.map((r) => toRulePayload("category", r));
@@ -233,17 +229,7 @@ export function useReturnPolicyForm({ policy, categoryRules, productRules, creat
     }
 
     if (policy?.id !== editingPolicy.id) return false;
-    const { patch } = changes;
-    const isReturnAllowed = patch.isReturnAllowed ?? policy.isReturnAllowed;
-    const ok = await update({
-      ...patch,
-      id: policy.id,
-      policyName: patch.policyName ?? policy.policyName,
-      isReturnAllowed,
-      defaultReturnPeriodDays: isReturnAllowed
-        ? patch.defaultReturnPeriodDays ?? policy.defaultReturnPeriodDays ?? 0
-        : 0,
-    });
+    const ok = await update({ ...changes.patch, id: policy.id });
     if (ok) cancel();
     return ok;
   };
@@ -261,7 +247,6 @@ export function useReturnPolicyForm({ policy, categoryRules, productRules, creat
     errors,
     showErrors,
     rowsFor,
-    countFor,
     startEdit,
     cancel,
     reset,

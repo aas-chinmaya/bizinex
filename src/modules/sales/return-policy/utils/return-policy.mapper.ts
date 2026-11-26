@@ -30,17 +30,18 @@ function mapPolicy(p: any): ReturnPolicy | null {
 
 function mapRules(list: unknown, kind: RuleKind): ReturnRule[] {
   return (Array.isArray(list) ? list : []).map((r: any) => {
-    const itemId = str(kind === "category" ? r?.categoryId : r?.productId);
+    const itemId = str(kind === "category" ? r?.categoryId ?? r?.category?.id : r?.productId ?? r?.product?.id);
     return {
       id: r?.id ? str(r.id) : r?._id ? str(r._id) : undefined,
       itemId,
       name:
         str(
           kind === "category"
-            ? r?.categoryName ?? r?.category?.name
-            : r?.productName ?? r?.product?.name
+            ? r?.categoryName ?? r?.category?.categoryName ?? r?.category?.name
+            : r?.productName ?? r?.product?.itemName ?? r?.product?.name
         ) || itemId,
-      sku: str(r?.sku ?? r?.product?.sku),
+      sku: str(r?.sku ?? r?.product?.itemCode ?? r?.product?.sku),
+      image: kind === "product" ? str(r?.product?.image ?? r?.image) || undefined : undefined,
       isReturnable: Boolean(r?.isReturnable ?? r?.returnsAllowed ?? true),
       returnPeriodDays: num(r?.returnPeriodDays),
     };

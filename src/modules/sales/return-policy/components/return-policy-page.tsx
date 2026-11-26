@@ -1,113 +1,107 @@
 "use client";
-
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Card, CardFooter } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useReturnPolicy } from "../hooks/useReturnPolicy";
 import { useReturnPolicyForm } from "../hooks/useReturnPolicyForm";
-import type { PolicySection, RuleKind } from "../types";
+import type { RuleKind } from "../types";
 import { AddRulesDialog } from "./add-rules-dialog";
 import { PolicyActions } from "./policy-actions";
 import { PolicyDetails } from "./policy-details";
-import { PolicyHeader } from "./policy-header";
-import { PolicyNavigation } from "./policy-navigation";
+import { PolicyViewActions } from "./policy-view-actions";
 import { PolicyOverview } from "./policy-overview";
 import { RulesPanel } from "./rules-panel";
 
 export default function ReturnPolicyPage() {
-
   const data = useReturnPolicy();
-  const { canWrite, saving } = data;
+  const { canWrite, policy, saving } = data;
   const form = useReturnPolicyForm(data);
-  const [section, setSection] = useState<PolicySection>("defaults");
+  const sectionId = useId();
   const [addKind, setAddKind] = useState<RuleKind | null>(null);
   const [confirmation, setConfirmation] = useState<"discard" | "delete" | null>(null);
-  const [invalidRule, setInvalidRule] = useState<{ itemId: string; attempt: number } | null>(null);
-
-  const changeSection = (next: PolicySection) => {
-    setInvalidRule(null);
-    setSection(next);
-  };
+  const [invalidRule, setInvalidRule] = useState<{ kind: RuleKind; itemId: string; attempt: number } | null>(null);
 
   return (
-    <main className="w-full min-w-0 max-w-none space-y-3">
-      {form.isForm ? (
+    <main className="w-full min-w-0 space-y-3">
+      <Card className="w-full min-w-0 rounded-lg border-gray-200 bg-surface shadow-none">
         <form
-          aria-label={form.creating ? "Create return policy" : "Edit return policy"}
-          className="w-full min-w-0"
+          aria-label="Return policy"
+          className="min-w-0"
           noValidate
           aria-busy={saving}
           onSubmit={(event) => {
             event.preventDefault();
-            if (saving || !canWrite || !form.matchesSavedPolicy || !form.dirty) return;
+            if (!form.isForm || saving || !canWrite || !form.matchesSavedPolicy || !form.dirty) return;
             void form.submit((kind, itemId) => {
-              setSection(kind ?? "defaults");
-              setInvalidRule((previous) => itemId ? { itemId, attempt: (previous?.attempt ?? 0) + 1 } : null);
+              setInvalidRule((previous) => kind && itemId
+                ? { kind, itemId, attempt: (previous?.attempt ?? 0) + 1 }
+                : null);
+              document.getElementById(sectionId + "-" + (kind ?? "defaults"))?.scrollIntoView({ block: "nearest" });
             });
           }}
         >
           <fieldset disabled={saving} className="min-w-0">
             <legend className="sr-only">Return policy</legend>
-            <Tabs value={section} onValueChange={changeSection} className="gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <PolicyNavigation counts={{ category: form.countFor("category"), product: form.countFor("product") }} />
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                  {section !== "defaults" && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => setAddKind(section)} className="gap-1.5">
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      {section === "category" ? "Add categories" : "Add products"}
-                    </Button>
-                  )}
-                  <PolicyActions
-                    creating={form.creating}
-                    dirty={form.dirty}
-                    saving={saving}
-                    canSubmit={canWrite && form.matchesSavedPolicy}
-                    onCancel={() => form.dirty ? setConfirmation("discard") : form.cancel()}
-                  />
-                </div>
-              </div>
-              <TabsContent value="defaults">
+            <div id={sectionId + "-defaults"} className="scroll-mt-4 p-3 sm:p-4">
+              {form.isForm || !policy ? (
                 <PolicyDetails
                   values={form.displayValues}
                   errors={form.errors}
                   showErrors={form.showErrors}
                   onChange={form.setValue}
                 />
-              </TabsContent>
-              {(["category", "product"] as const).map((kind) => (
-                <TabsContent key={kind} value={kind}>
+              ) : <PolicyOverview policy={policy} />}
+            </div>
+
+            {(["category", "product"] as const).map((kind) => {
+              const invalid = invalidRule?.kind === kind ? invalidRule : null;
+              return (
+                <div key={kind} id={sectionId + "-" + kind} className="grid scroll-mt-4 gap-2 border-t border-gray-200 p-3 sm:p-4">
                   <RulesPanel
-                    key={section === kind ? invalidRule?.attempt ?? 0 : 0}
+                    key={invalid?.attempt ?? 0}
                     kind={kind}
                     rows={form.rowsFor(kind)}
-                    invalidItemId={section === kind ? invalidRule?.itemId : undefined}
-                    errors={form.errors}
-                    showErrors={form.showErrors}
-                    onPatch={(itemId, patch) => form.patchRule(kind, itemId, patch)}
-                    onToggleRemove={(itemId) => form.toggleRemove(kind, itemId)}
+                    invalidItemId={invalid?.itemId}
+                    editing={form.isForm ? {
+                      errors: form.showErrors ? form.errors : {},
+                      onPatch: (itemId, patch) => form.patchRule(kind, itemId, patch),
+                      onToggleRemove: (itemId) => form.toggleRemove(kind, itemId),
+                    } : undefined}
                   />
-                </TabsContent>
-              ))}
-            </Tabs>
+                  {form.isForm && (
+                    <div className="flex justify-end">
+                      <Button type="button" size="sm" variant="outline" onClick={() => setAddKind(kind)} className="gap-1.5">
+                        <Plus aria-hidden="true" className="size-3.5" />
+                        {kind === "category" ? "Add categories" : "Add products"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-gray-200 px-3 py-2">
+              {form.isForm ? (
+                <PolicyActions
+                  creating={form.creating}
+                  dirty={form.dirty}
+                  saving={saving}
+                  canSubmit={canWrite && form.matchesSavedPolicy}
+                  onCancel={() => form.dirty ? setConfirmation("discard") : form.cancel()}
+                />
+              ) : (
+                <PolicyViewActions
+                  disabled={!canWrite}
+                  onEdit={form.startEdit}
+                  onDelete={() => setConfirmation("delete")}
+                />
+              )}
+            </CardFooter>
           </fieldset>
         </form>
-      ) : data.policy && (
-        <>
-          <PolicyHeader
-            disabled={saving || !canWrite}
-            onEdit={() => {
-              changeSection("defaults");
-              form.startEdit();
-            }}
-            onDelete={() => setConfirmation("delete")}
-          />
-          <PolicyOverview policy={data.policy} categoryRules={data.categoryRules} productRules={data.productRules} />
-        </>
-      )}
-      {addKind && (
+      </Card>
+      {form.isForm && addKind && (
         <AddRulesDialog
           kind={addKind}
           existingIds={form.rowsFor(addKind).map((rule) => rule.base.itemId)}
@@ -135,7 +129,7 @@ export default function ReturnPolicyPage() {
         onConfirm={async () => {
           if (await data.remove()) {
             form.reset();
-            changeSection("defaults");
+            setInvalidRule(null);
             setConfirmation(null);
           }
         }}
