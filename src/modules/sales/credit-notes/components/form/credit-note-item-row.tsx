@@ -13,6 +13,7 @@ import {
   SalesRowAddButton,
   SalesRowRemoveButton,
 } from "@/modules/sales/shared/components/ui/sales-table";
+import { CreditNoteInvoiceItemPicker } from "./credit-note-invoice-item-picker";
 import type { InvoiceLineOption } from "./credit-note-items-section";
 
 interface Props {
@@ -26,7 +27,6 @@ interface Props {
   onSearchOpenChange: (index: number | null) => void;
   /** Only items from the selected sales invoice */
   invoiceItems?: InvoiceLineOption[];
-  hasInvoice?: boolean;
 }
 
 const MAX_QTY = 1_00_000;
@@ -43,12 +43,15 @@ export function CreditNoteItemRow({
   isLast,
   taxType,
   invoiceItems = [],
-  hasInvoice = false,
+  searchOpenIndex,
+  onSearchOpenChange,
 }: Props) {
   const { setValue, control } = useFormContext<CreditNoteFormValues>();
   const isInter = taxType === "INTER_STATE";
   const prefix = `items.${index}` as const;
 
+  const invoiceItemId =
+    useWatch({ control, name: `${prefix}.salesInvoiceItemId` }) ?? "";
   const quantity = useWatch({ control, name: `${prefix}.quantity` }) ?? 0;
   const rate = useWatch({ control, name: `${prefix}.rate` }) ?? 0;
   const price = useWatch({ control, name: `${prefix}.price` });
@@ -57,8 +60,6 @@ export function CreditNoteItemRow({
     useWatch({ control, name: `${prefix}.discountType` }) ?? "PERCENTAGE";
   const taxRate = useWatch({ control, name: `${prefix}.taxRate` }) ?? 0;
   const itemName = useWatch({ control, name: `${prefix}.itemName` }) ?? "";
-  const productId =
-    (useWatch({ control, name: `${prefix}.productId` }) as string) || "";
   const unit = useWatch({ control, name: `${prefix}.unit` }) ?? "PCS";
   const description =
     useWatch({ control, name: `${prefix}.description` }) ?? "";
@@ -113,6 +114,9 @@ export function CreditNoteItemRow({
   }, [stockAvailable, quantity, prefix, setValue]);
 
   const clearLine = () => {
+    setValue(`${prefix}.salesInvoiceItemId`, undefined, { shouldDirty: true });
+    setValue(`${prefix}.batchId`, null, { shouldDirty: true });
+    setValue(`${prefix}.batchNumber`, null, { shouldDirty: true });
     setValue(`${prefix}.productId`, "", {
       shouldDirty: true,
       shouldValidate: true,
@@ -138,6 +142,13 @@ export function CreditNoteItemRow({
       clearLine();
       return;
     }
+    setValue(`${prefix}.salesInvoiceItemId`, lineOpt.salesInvoiceItemId, {
+      shouldDirty: true,
+    });
+    setValue(`${prefix}.batchId`, lineOpt.batchId, { shouldDirty: true });
+    setValue(`${prefix}.batchNumber`, lineOpt.batchNumber, {
+      shouldDirty: true,
+    });
     const name = sanitizePlainText(lineOpt.itemName, 200);
     setValue(`${prefix}.productId`, lineOpt.productId, {
       shouldDirty: true,
@@ -178,7 +189,7 @@ export function CreditNoteItemRow({
     setValue(`${prefix}.price`, nextRate, { shouldDirty: true });
     setValue(`${prefix}.unitPrice`, nextRate, { shouldDirty: true });
 
-    const tax = Number(lineOpt.gstRate) || 18;
+    const tax = lineOpt.gstRate;
     setValue(`${prefix}.taxRate`, tax, { shouldDirty: true });
     setValue(`${prefix}.gstRate`, tax, { shouldDirty: true });
 
@@ -191,15 +202,6 @@ export function CreditNoteItemRow({
       maxQty > 0 ? maxQty : MAX_QTY,
     );
     setValue(`${prefix}.quantity`, nextQty, { shouldDirty: true });
-  };
-
-  const onSelectInvoiceProduct = (id: string) => {
-    if (!id) {
-      clearLine();
-      return;
-    }
-    const found = invoiceItems.find((it) => it.productId === id) || null;
-    applyInvoiceLine(found);
   };
 
   const setSafeText = (
@@ -249,27 +251,12 @@ export function CreditNoteItemRow({
   );
 
   const productSelect = (
-    <select
-      className={`${cell} ${!hasInvoice ? "bg-slate-50 text-slate-400" : ""}`}
-      disabled={!hasInvoice || invoiceItems.length === 0}
-      value={productId || ""}
-      onChange={(e) => onSelectInvoiceProduct(e.target.value)}
-      aria-label="Select item from invoice"
-    >
-      <option value="">
-        {!hasInvoice
-          ? "Select invoice first"
-          : invoiceItems.length === 0
-            ? "No items on invoice"
-            : "Select item from invoice…"}
-      </option>
-      {invoiceItems.map((it) => (
-        <option key={it.productId} value={it.productId}>
-          {it.itemName}
-          {it.quantity != null ? ` (Qty: ${it.quantity})` : ""}
-        </option>
-      ))}
-    </select>
+    <CreditNoteInvoiceItemPicker
+      lines={invoiceItems}
+      value={invoiceItemId}
+      onSelect={applyInvoiceLine}
+      onOpenChange={(open) => onSearchOpenChange(open ? index : null)}
+    />
   );
 
   const actions = (
@@ -280,7 +267,9 @@ export function CreditNoteItemRow({
   );
 
   return (
-    <div className="relative z-0 border-b border-slate-100 last:border-b-0">
+    <div
+      className={`relative border-b border-slate-100 last:border-b-0 ${searchOpenIndex === index ? "z-50" : "z-0"}`}
+    >
       <div className="hidden lg:grid lg:grid-cols-[2rem_minmax(0,30%)_1fr_1fr_0.7fr_1.1fr_0.9fr_1.3fr_1.2fr] lg:gap-x-1.5 lg:gap-y-1 lg:px-2 lg:py-2">
         <div className="row-span-2 flex items-start justify-center pt-2 text-xs text-slate-400">
           {index + 1}

@@ -18,6 +18,9 @@ export interface CreditNoteFormProps {
 
 export interface CreditNoteItemFormValues {
   id?: string;
+  salesInvoiceItemId?: string;
+  batchId?: string | null;
+  batchNumber?: string | null;
   productId: string;
   itemName: string;
   itemCode?: string;

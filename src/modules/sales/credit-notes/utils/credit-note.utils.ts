@@ -308,6 +308,11 @@ export function toCreatePayload(values: CreditNoteFormValues) {
       igstAmount: num(it.igstAmount),
       cessAmount: 0,
       lineTotal: num(it.lineTotal),
+      ...(values.reason === "SALES_RETURN" && {
+        salesInvoiceItemId: it.salesInvoiceItemId,
+        batchId: it.batchId ?? undefined,
+        batchNumber: it.batchNumber ?? undefined,
+      }),
       lineNumber: index + 1,
     };
   });

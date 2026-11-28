@@ -17,6 +17,8 @@ export type ItemSearchSelectProps = {
   disabled?: boolean;
   className?: string;
   showStock?: boolean;
+  stockLabel?: string;
+  localItems?: SelectedItem[];
   /** Visual error state (red border) – validation owned by parent */
   error?: boolean;
 };
@@ -32,6 +34,8 @@ export default function ItemSearchSelect({
   disabled = false,
   className = "",
   showStock = false,
+  stockLabel = "Stock",
+  localItems,
   error = false,
 }: ItemSearchSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -56,12 +60,16 @@ export default function ItemSearchSelect({
     return () => window.clearTimeout(t);
   }, [query]);
 
-  const { items, loading, fetching, error: loadError } = useInventoryItems({
+  const inventory = useInventoryItems({
     search: debouncedSearch,
     page: 1,
     limit: 50,
-    enabled: open || debouncedSearch.length > 0,
+    enabled: !localItems && (open || debouncedSearch.length > 0),
   });
+
+  const items = localItems ?? inventory.items;
+  const isBusy = !localItems && (inventory.loading || inventory.fetching);
+  const loadError = !localItems && inventory.error;
 
   // Outside click
   useEffect(() => {
@@ -83,12 +91,18 @@ export default function ItemSearchSelect({
     const search = query.trim().toLowerCase();
     if (!search) return items;
     return items.filter((item) =>
-      [item.name, item.code, item.hsnSacCode ?? "", item.description ?? ""]
+      [
+        item.name,
+        item.code,
+        item.hsnSacCode ?? "",
+        item.description ?? "",
+        localItems ? (item.batchNumber ?? "") : "",
+      ]
         .join(" ")
         .toLowerCase()
         .includes(search),
     );
-  }, [items, query]);
+  }, [items, localItems, query]);
 
   function updateQuery(next: string) {
     setQuery(next);
@@ -118,7 +132,6 @@ export default function ItemSearchSelect({
     onSelect(null);
   }
 
-  const isBusy = loading || fetching;
   const totalResults = filteredItems.length;
 
   return (
@@ -211,6 +224,9 @@ export default function ItemSearchSelect({
                         {item.hsnSacCode ? (
                           <span>HSN/SAC: {item.hsnSacCode}</span>
                         ) : null}
+                        {localItems && item.batchNumber ? (
+                          <span>Batch: {item.batchNumber}</span>
+                        ) : null}
                         <span>Rate: {item.rate}</span>
                         {item.unit ? <span>Unit: {item.unit}</span> : null}
                         {item.taxRate > 0 ? (
@@ -219,7 +235,7 @@ export default function ItemSearchSelect({
                       </div>
                       {showStock && item.stock != null ? (
                         <div className="mt-0.5 text-[10px] text-slate-500">
-                          Stock: {item.stock}
+                          {stockLabel}: {item.stock}
                         </div>
                       ) : null}
                     </div>

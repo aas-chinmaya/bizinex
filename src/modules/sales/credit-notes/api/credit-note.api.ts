@@ -11,6 +11,10 @@
  */
 
 import { baseApi } from "@/services/baseApi";
+import type {
+  Invoice,
+  InvoiceItem,
+} from "@/modules/sales/invoices/types/invoice.types";
 
 import type {
   CreditNote,
@@ -22,6 +26,95 @@ import type {
   CreditNoteResponse,
   CreateCreditNotePayload,
 } from "../types/credit-note.types";
+
+export type FullReturnInvoice = Omit<Invoice, "items"> & {
+  items: (Omit<InvoiceItem, "quantity"> & {
+    id: string;
+    quantity: number | string;
+    batchId?: string | null;
+    batchNumber?: string | null;
+  })[];
+};
+
+export function normalizeFullReturnInvoice(data: FullReturnInvoice) {
+  const invoice: Invoice = {
+    ...data,
+    items: data.items.map((item) => ({
+      ...item,
+      quantity: Number(item.quantity),
+      total: item.lineTotal == null ? item.total : Number(item.lineTotal),
+    })),
+  };
+  const lookup: ReturnInvoiceLookup = {
+    invoice: {
+      salesInvoiceId: data.id,
+      invoiceNumber: data.invoiceNumber ?? "",
+      customerId: data.customerId ?? null,
+      invoiceStatus: data.invoiceStatus,
+    },
+    items: data.items.map((item) => ({
+      salesInvoiceItemId: item.id,
+      productId: item.productId ?? null,
+      itemName: item.itemName || item.productName || item.id,
+      itemCode: item.itemCode ?? "",
+      quantity: Number(item.quantity),
+      batch: {
+        batchId: item.batchId ?? null,
+        batchNumber: item.batchNumber ?? null,
+      },
+    })),
+  };
+  return { invoice, lookup };
+}
+
+export interface ReturnInvoiceLine {
+  salesInvoiceItemId: string;
+  productId: string | null;
+  itemName: string;
+  itemCode: string;
+  quantity: number;
+  batch: { batchId: string | null; batchNumber: string | null };
+}
+
+export interface ReturnInvoiceLookup {
+  invoice: {
+    salesInvoiceId: string;
+    invoiceNumber: string;
+    customerId: string | null;
+    invoiceStatus: string;
+  };
+  items: ReturnInvoiceLine[];
+}
+
+export interface ReturnEligibilityResult {
+  invoice: ReturnInvoiceLookup["invoice"];
+  branchPolicy: {
+    policyName: string;
+    isReturnAllowed: boolean;
+    defaultReturnPeriodDays: number;
+  } | null;
+  items: ReturnEligibilityLine[];
+  summary: {
+    totalSelectedItems: number;
+    eligibleItems: number;
+    ineligibleItems: number;
+  };
+}
+
+export interface ReturnEligibilityLine {
+  invoiceItemId: string;
+  isEligible: boolean;
+  purchasedQuantity: number;
+  previouslyReturnedQuantity: number;
+  policy: {
+    source: "PRODUCT" | "CATEGORY" | "BRANCH_DEFAULT";
+    isReturnable: boolean;
+    returnPeriodDays: number;
+    returnDeadline: string;
+  };
+  remainingReturnableQuantity: number;
+  reasons: string[];
+}
 
 const ENDPOINT = "/credit-notes";
 
@@ -115,6 +208,26 @@ function unwrapOne(response: unknown): CreditNoteResponse {
 
 export const creditNoteApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    lookupReturnInvoice: builder.mutation<
+      { success: boolean; message: string; data: FullReturnInvoice },
+      { invoiceNumber: string }
+    >({
+      query: (data) => ({
+        url: "/sales-return/lookup-invoice",
+        method: "POST",
+        data,
+      }),
+    }),
+    checkReturnEligibility: builder.mutation<
+      {
+        success: boolean;
+        message: string;
+        data: ReturnEligibilityResult;
+      },
+      { invoiceNumber: string; invoiceItemIds: string[] }
+    >({
+      query: (data) => ({ url: "/sales-return/check", method: "POST", data }),
+    }),
     getCreditNotes: builder.query<
       CreditNoteListResponse,
       CreditNoteListParams | undefined
@@ -212,6 +325,8 @@ export const creditNoteApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useLookupReturnInvoiceMutation,
+  useCheckReturnEligibilityMutation,
   useGetCreditNotesQuery,
   useGetCreditNoteByIdQuery,
   useCreateCreditNoteMutation,

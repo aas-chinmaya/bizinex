@@ -150,6 +150,9 @@ export interface CreditNote {
 
 /** Item shape required by backend CreateCreditNoteRequest */
 export interface CreateCreditNoteItem {
+  salesInvoiceItemId?: string;
+  batchId?: string;
+  batchNumber?: string;
   productId: string;
   itemCode: string;
   itemName: string;

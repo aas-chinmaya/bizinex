@@ -1,45 +1,54 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, FilePlus2, LoaderCircle } from "lucide-react";
 
 interface CreditNoteFormActionsProps {
+  showCreate: boolean;
   isSubmitting: boolean;
   /** Form is valid (Zod + RHF). Create stays disabled until true. */
   isValid: boolean;
-  onCancel?: () => void;
+  canContinue: boolean;
+  onContinue: () => void;
+  onBack?: () => void;
 }
 
 export function CreditNoteFormActions({
+  showCreate,
   isSubmitting,
   isValid,
-  onCancel,
+  canContinue,
+  onContinue,
+  onBack,
 }: CreditNoteFormActionsProps) {
   return (
-    <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur sm:px-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          {onCancel ? (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isSubmitting}
-              onClick={onCancel}
-              className="gap-1.5 text-slate-600"
-            >
-              <ArrowLeft className="size-4" />
-              Back
-            </Button>
-          ) : null}
-        </div>
+    <div className="flex flex-wrap items-center gap-2">
+      {onBack ? (
         <Button
-          type="submit"
-          disabled={isSubmitting || !isValid}
-          className="w-full sm:w-auto"
+          type="button"
+          variant="outline"
+          disabled={isSubmitting}
+          onClick={onBack}
         >
-          {isSubmitting ? "Saving…" : "Create credit note"}
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Back
         </Button>
-      </div>
+      ) : null}
+      {showCreate ? (
+        <Button type="submit" disabled={isSubmitting || !isValid}>
+          {isSubmitting ? (
+            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+          ) : (
+            <FilePlus2 aria-hidden="true" className="size-4" />
+          )}
+          {isSubmitting ? "Creating…" : "Create credit note"}
+        </Button>
+      ) : (
+        <Button type="button" disabled={!canContinue} onClick={onContinue}>
+          Next
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Button>
+      )}
     </div>
   );
 }

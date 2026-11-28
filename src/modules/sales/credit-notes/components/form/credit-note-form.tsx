@@ -1,12 +1,18 @@
 "use client";
 
-import { useForm, FormProvider } from "react-hook-form";
+import { useState } from "react";
+import { useForm, useWatch, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { FieldErrors, Resolver } from "react-hook-form";
 import { notify } from "@/lib/toast";
+import { FormPageHeader } from "@/modules/sales/shared/components/ui/form-page-header";
 import { SalesSectionCard } from "@/modules/sales/shared/components/ui/sales-table";
 
-import { useCreateCreditNoteMutation } from "../../api/credit-note.api";
+import type { Invoice } from "@/modules/sales/invoices/types/invoice.types";
+import {
+  useCreateCreditNoteMutation,
+  type ReturnInvoiceLookup,
+} from "../../api/credit-note.api";
 import { createCreditNoteFormSchema } from "../../schemas/credit-note.schema";
 import type {
   CreditNoteFormProps,
@@ -17,9 +23,12 @@ import {
   toCreatePayload,
 } from "../../utils/credit-note.utils";
 
-import { CreditNoteHeaderFields } from "./credit-note-header-fields";
+import { InvoicePreview } from "@/modules/sales/invoices/components/view/invoice-preview";
+import {
+  CreditNoteHeaderFields,
+  CreditNoteInvoiceLookup,
+} from "./credit-note-header-fields";
 import { CreditNoteItemsSection } from "./credit-note-items-section";
-import { CreditNoteSummary } from "./credit-note-summary";
 import { CreditNoteFormActions } from "./credit-note-form-actions";
 
 function firstErrorMessage(errors: FieldErrors<CreditNoteFormValues>): string {
@@ -44,6 +53,11 @@ function firstErrorMessage(errors: FieldErrors<CreditNoteFormValues>): string {
 }
 
 export function CreditNoteForm({ onSuccess, onCancel }: CreditNoteFormProps) {
+  const [step, setStep] = useState<"invoice" | "review" | "details">("invoice");
+  const [invoiceData, setInvoiceData] = useState<{
+    lookup: ReturnInvoiceLookup;
+    invoice: Invoice;
+  } | null>(null);
   const [createCreditNote, { isLoading: saving }] =
     useCreateCreditNoteMutation();
 
@@ -61,12 +75,15 @@ export function CreditNoteForm({ onSuccess, onCancel }: CreditNoteFormProps) {
     formState: { isValid },
   } = form;
 
+  const reason = useWatch({ control: form.control, name: "reason" });
+
   const onSubmit = async (values: CreditNoteFormValues) => {
+    if (step !== "details" || saving) return;
     if (!values.customerId?.trim()) {
       notify.error("Select a customer");
       return;
     }
-    if (!values.salesInvoiceId?.trim()) {
+    if (!invoiceData || invoiceData.invoice.id !== values.salesInvoiceId) {
       notify.error("Select an invoice");
       return;
     }
@@ -86,6 +103,22 @@ export function CreditNoteForm({ onSuccess, onCancel }: CreditNoteFormProps) {
       return;
     }
 
+    const currentItems = getValues("items").filter((item) => item.productId);
+    if (
+      values.reason === "SALES_RETURN" &&
+      currentItems.some(
+        (item) =>
+          !item.salesInvoiceItemId ||
+          item.stockAvailable == null ||
+          item.quantity > item.stockAvailable,
+      )
+    ) {
+      notify.error(
+        "Select checked invoice items and use the remaining quantities.",
+      );
+      return;
+    }
+
     try {
       const payload = toCreatePayload(getValues());
       const res = await createCreditNote(payload).unwrap();
@@ -98,6 +131,7 @@ export function CreditNoteForm({ onSuccess, onCancel }: CreditNoteFormProps) {
   };
 
   const onInvalid = (errors: FieldErrors<CreditNoteFormValues>) => {
+    if (step !== "details") return;
     notify.error(firstErrorMessage(errors));
   };
 
@@ -105,25 +139,68 @@ export function CreditNoteForm({ onSuccess, onCancel }: CreditNoteFormProps) {
     <FormProvider {...form}>
       <form
         onSubmit={handleSubmit(onSubmit, onInvalid)}
-        className="flex w-full min-w-0 flex-col space-y-6 pb-24"
+        className="flex w-full min-w-0 flex-col space-y-6"
         noValidate
       >
-        <SalesSectionCard title="Credit note details">
-          <CreditNoteHeaderFields />
-        </SalesSectionCard>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <FormPageHeader
+            title="Create credit note"
+            description="Find the original invoice and choose what to credit"
+          />
+          <CreditNoteFormActions
+            showCreate={step === "details"}
+            canContinue={Boolean(invoiceData)}
+            onContinue={() => setStep("details")}
+            isSubmitting={saving}
+            isValid={isValid}
+            onBack={step === "details" ? () => setStep("review") : onCancel}
+          />
+        </div>
 
-        <SalesSectionCard title="Product Items">
-          <CreditNoteItemsSection embedded />
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <CreditNoteSummary />
+        <SalesSectionCard
+          title={step === "details" ? "Credit note details" : "Sales invoice"}
+          headerRight={
+            <span className="text-xs tabular-nums text-slate-500">
+              Step {step === "details" ? 2 : 1} of 2
+            </span>
+          }
+        >
+          <div hidden={step === "details"}>
+            <CreditNoteInvoiceLookup
+              onInvoiceChange={(lookup, invoice) => {
+                setStep("invoice");
+                setInvoiceData(lookup && invoice ? { lookup, invoice } : null);
+              }}
+            />
+            {invoiceData ? (
+              <div className="mt-5 border-t border-slate-200">
+                <InvoicePreview invoice={invoiceData.invoice} />
+              </div>
+            ) : null}
           </div>
-        </SalesSectionCard>
 
-        <CreditNoteFormActions
-          isSubmitting={saving}
-          isValid={isValid}
-          onCancel={onCancel}
-        />
+          {invoiceData && step !== "invoice" ? (
+            <div hidden={step !== "details"}>
+              <p className="mb-4 break-words text-sm font-medium text-slate-700">
+                {invoiceData.invoice.invoiceNumber}
+                {invoiceData.invoice.buyerName
+                  ? " · " + invoiceData.invoice.buyerName
+                  : ""}
+              </p>
+              <CreditNoteHeaderFields />
+              <section className="mt-5 space-y-3 border-t border-slate-200 pt-5">
+                <h3 className="text-sm font-semibold text-slate-800">
+                  {reason === "SALES_RETURN" ? "Return items" : "Credit items"}
+                </h3>
+                <CreditNoteItemsSection
+                  key={invoiceData.invoice.id + ":" + reason}
+                  {...invoiceData}
+                  isReturn={reason === "SALES_RETURN"}
+                />
+              </section>
+            </div>
+          ) : null}
+        </SalesSectionCard>
       </form>
     </FormProvider>
   );
